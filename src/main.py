@@ -1,10 +1,12 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import HTTPBearer
 import logging
 
 from .config import settings
 from .models import GenerateRequest, GenerateResponse, HealthResponse, ModelsResponse
 from .services.gemini_service import GeminiService
+from .auth import verify_api_key, verify_api_key_header
 
 # Настройка логирования
 logging.basicConfig(level=logging.INFO)
@@ -30,9 +32,10 @@ app.add_middleware(
 gemini_service = GeminiService(settings.GEMINI_API_KEY)
 
 @app.post("/generate", response_model=GenerateResponse)
-async def generate_text(request: GenerateRequest):
+async def generate_text(request: GenerateRequest, api_key: str = Depends(verify_api_key_header)):
     """Генерация текста"""
     try:
+        logger.info(f"Запрос от API ключа: {api_key[:10]}...")
         result = await gemini_service.generate_text(
             prompt=request.prompt,
             model=request.model,
@@ -46,7 +49,7 @@ async def generate_text(request: GenerateRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/models", response_model=ModelsResponse)
-async def get_models():
+async def get_models(api_key: str = Depends(verify_api_key_header)):
     """Получить доступные модели"""
     models = gemini_service.get_available_models()
     return ModelsResponse(available_models=models)
